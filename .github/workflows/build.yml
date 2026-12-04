@@ -24,10 +24,10 @@ jobs:
           gradle-version: '8.9'
 
       - name: Compilar
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
       - name: Renombrar APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk OptimizadorCortes.apk
+        run: cp app/build/outputs/apk/release/app-release.apk OptimizadorCortes.apk
 
       - uses: actions/upload-artifact@v4
         with:

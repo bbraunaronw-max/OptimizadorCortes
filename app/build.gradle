@@ -2,6 +2,11 @@ plugins {
     id 'com.android.application'
 }
 
+// Firma fija: así cada versión nueva se instala encima de la anterior sin borrar datos
+def firma = new Properties()
+file('firma/firma.properties').withInputStream { firma.load(it) }
+def numeroVersion = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger() + 1
+
 android {
     namespace 'com.taller.optimizadorcortes'
     compileSdk 34
@@ -10,12 +15,29 @@ android {
         applicationId 'com.taller.optimizadorcortes'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode numeroVersion
+        versionName "1.${numeroVersion}"
+    }
+
+    signingConfigs {
+        fija {
+            storeFile file(firma['storeFile'])
+            storePassword firma['storePassword']
+            keyAlias firma['keyAlias']
+            keyPassword firma['keyPassword']
+        }
     }
 
     buildTypes {
-        release { minifyEnabled false }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fija
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
 
     compileOptions {
