@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Optimizador de cortes</title>
+<style>
+:root{
+  --bg:#E9ECEE; --surface:#FFFFFF; --ink:#1B2733; --muted:#5D6B78; --line:#C7CED4;
+  --accent:#F2B705; --accent-ink:#1B2733; --warn:#B3261E; --ok:#2E7D4F;
+  --steel:#AEB8C1; --scrap:#D9DEE2; --kerf:#1B2733;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --cond:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#141A20; --surface:#1E262E; --ink:#E6EBEF; --muted:#9AA7B2; --line:#34404B;
+    --steel:#56636F; --scrap:#2B353F; --kerf:#E6EBEF; --warn:#FF8A80; --ok:#7BC896;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141A20; --surface:#1E262E; --ink:#E6EBEF; --muted:#9AA7B2; --line:#34404B;
+  --steel:#56636F; --scrap:#2B353F; --kerf:#E6EBEF; --warn:#FF8A80; --ok:#7BC896;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45}
+header.top{padding:20px 16px 8px;max-width:1200px;margin:0 auto}
+h1{font-family:var(--cond);font-weight:700;font-size:2.1rem;line-height:1;margin:0;letter-spacing:.01em}
+.sub{color:var(--muted);margin:6px 0 0}
+main{max-width:1200px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:20px}
+@media (min-width:960px){main{grid-template-columns:minmax(380px,440px) 1fr;align-items:start}}
+section.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px}
+h2{font-family:var(--cond);font-weight:700;font-size:1.35rem;margin:0 0 10px}
+h3{font-family:var(--cond);font-weight:600;font-size:1.1rem;margin:18px 0 8px}
+label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:3px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;width:100%;min-width:0}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.rows{display:grid;gap:6px}
+.row{display:grid;gap:6px;align-items:center}
+.row.piece{grid-template-columns:1.5fr 1fr .7fr 34px}
+.row.stock{grid-template-columns:1fr .8fr .9fr 34px}
+.row.rem{grid-template-columns:1fr .8fr 34px}
+.row.head{font-size:.8rem;color:var(--muted)}
+.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+button{font:inherit;cursor:pointer;border-radius:4px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 12px}
+button.del{padding:0;width:34px;height:38px;color:var(--muted);font-size:1.2rem;line-height:1}
+button.add{margin-top:8px;border-style:dashed;width:100%}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-family:var(--cond);font-weight:700;font-size:1.25rem;width:100%;padding:12px;margin-top:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.toolbar button{flex:1 1 auto}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--muted);font-weight:500}
+textarea{min-height:110px;font-size:.9rem}
+.hint{font-size:.82rem;color:var(--muted);margin:6px 0 0}
+
+/* resultados */
+.empty{color:var(--muted);padding:30px 6px;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:16px}
+.stat{background:var(--surface);padding:10px 12px}
+.stat b{display:block;font-family:var(--cond);font-size:1.7rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:.82rem;color:var(--muted)}
+.alert{border-left:4px solid var(--warn);background:var(--bg);padding:10px 12px;margin-bottom:14px;color:var(--warn)}
+.pattern{border-top:1px solid var(--line);padding:14px 0 6px}
+.pattern:first-of-type{border-top:0}
+.phead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.phead strong{font-family:var(--cond);font-size:1.25rem}
+.times{background:var(--ink);color:var(--surface);font-family:var(--cond);font-weight:700;padding:1px 8px;border-radius:3px;margin-left:6px}
+.src{color:var(--muted);font-size:.9rem}
+.barwrap{overflow-x:auto;margin:8px 0 4px}
+.bar{display:flex;height:44px;min-width:320px;background:var(--steel);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.seg{display:flex;align-items:center;justify-content:center;color:#fff;font-size:.78rem;font-weight:600;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums;text-shadow:0 1px 1px rgba(0,0,0,.35)}
+.seg.kerf{background:var(--kerf);min-width:1px}
+.seg.trim{background:repeating-linear-gradient(45deg,var(--steel) 0 4px,var(--scrap) 4px 8px)}
+.seg.left{background:repeating-linear-gradient(-45deg,var(--scrap) 0 6px,transparent 6px 12px);color:var(--muted);text-shadow:none}
+.seg.left.useful{background:var(--scrap);color:var(--ok)}
+.ruler{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);min-width:320px;font-variant-numeric:tabular-nums}
+.plist{margin:6px 0 0;padding:0;list-style:none;font-size:.92rem}
+.plist li{padding:2px 0}
+.leftover{font-size:.9rem;color:var(--muted)}
+.leftover.useful{color:var(--ok)}
+table.check{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+table.check th,table.check td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+table.check td.n{text-align:right}
+.okc{color:var(--ok)} .badc{color:var(--warn)}
+@media (max-width:420px){.grid3{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:no-preference){.pattern{animation:none}}
+@media print{
+  body{background:#fff;color:#000}
+  header.top .sub,#inputs,.toolbar,.noprint{display:none!important}
+  main{display:block;padding:0}
+  section.panel{border:0;padding:0}
+  .pattern{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Optimizador de cortes</h1>
+  <p class="sub">Acomoda tus piezas en barras de PTR, ángulo, tubo o solera con el menor desperdicio.</p>
+</header>
+
+<main>
+<section class="panel" id="inputs">
+  <div class="grid2">
+    <div><label for="jobName">Trabajo</label><input id="jobName"></div>
+    <div><label for="profile">Perfil / material</label><input id="profile"></div>
+  </div>
+  <div class="toolbar">
+    <select id="savedJobs" aria-label="Trabajos guardados"></select>
+    <button id="saveJob" type="button">Guardar</button>
+    <button id="newJob" type="button">Nuevo</button>
+  </div>
+
+  <h3>Ajustes de corte</h3>
+  <div class="grid3">
+    <div><label for="unit">Unidad</label>
+      <select id="unit"><option value="mm">mm</option><option value="cm">cm</option><option value="in">pulgadas</option></select></div>
+    <div><label for="kerf">Ancho de corte</label><input id="kerf" type="number" min="0" step="any" inputmode="decimal"></div>
+    <div><label for="trim">Despunte</label><input id="trim" type="number" min="0" step="any" inputmode="decimal"></div>
+  </div>
+  <div style="margin-top:10px"><label for="minRem">Retazo útil desde</label><input id="minRem" type="number" min="0" step="any" inputmode="decimal"></div>
+  <p class="hint">Ancho de corte es lo que se come el disco o la sierra. Despunte es lo que quitas del extremo de cada barra.</p>
+
+  <h3>Barras disponibles</h3>
+  <div class="row stock head"><span>Largo</span><span>Cantidad</span><span>Precio c/u</span><span></span></div>
+  <div class="rows" id="stocks"></div>
+  <button class="add" type="button" id="addStock">Agregar largo de barra</button>
+  <p class="hint">Deja la cantidad vacía si tienes las que hagan falta.</p>
+
+  <h3>Piezas a cortar</h3>
+  <div class="row piece head"><span>Nombre</span><span>Largo</span><span>Cant.</span><span></span></div>
+  <div class="rows" id="pieces"></div>
+  <button class="add" type="button" id="addPiece">Agregar pieza</button>
+
+  <details>
+    <summary>Pegar lista desde Excel</summary>
+    <textarea id="paste" placeholder="Nombre    Largo    Cantidad&#10;Larguero    3658    2&#10;Travesaño    1830    6"></textarea>
+    <p class="hint">Una pieza por renglón: nombre, largo y cantidad separados por tabulador, coma o punto y coma. El nombre es opcional.</p>
+    <div class="toolbar"><button type="button" id="doPasteAdd">Agregar a la lista</button><button type="button" id="doPasteReplace">Reemplazar lista</button></div>
+  </details>
+
+  <details>
+    <summary>Retazos en inventario</summary>
+    <div class="row rem head" style="margin-top:8px"><span>Largo</span><span>Cantidad</span><span></span></div>
+    <div class="rows" id="remnants"></div>
+    <button class="add" type="button" id="addRem">Agregar retazo</button>
+    <p class="hint">Se usan antes que las barras nuevas.</p>
+  </details>
+
+  <button class="primary" type="button" id="run">Optimizar cortes</button>
+</section>
+
+<section class="panel" id="results" aria-live="polite">
+  <div class="empty">Captura tus piezas y toca <strong>Optimizar cortes</strong> para ver el plan.</div>
+</section>
+</main>
+
+<script>
+(function(){
+const COLORS=["#3F6F9A","#6E9449","#B9742F","#7D5DA3","#2F8A86","#A54E61","#8F7B2C","#52677D","#4F8F5F","#9A5A33","#5B5FA8","#2E7194"];
+const KEY_CUR="optcortes.actual.v2", KEY_JOBS="optcortes.trabajos";
+const $=id=>document.getElementById(id);
+
+function defaults(){return{
+  name:"Corte barras 6 m",profile:"Barra de 6 m (236.22 in)",unit:"in",kerf:0.118,trim:0,minRem:12,
+  stocks:[{len:236.22,qty:"",price:""}],
+  remnants:[],
+  pieces:[{name:"Pieza 106 1/2",len:106.5,qty:2},{name:"Pieza 97 1/2",len:97.5,qty:2},{name:"Pieza 88 1/2",len:88.5,qty:2},{name:"Pieza 79 1/4",len:79.25,qty:2}]
+};}
+function load(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){return f}}
+function store(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+
+let S=load(KEY_CUR,null)||defaults();
+let lastResult=null;
+const num=v=>{const n=parseFloat(String(v).replace(",","."));return isFinite(n)?n:0};
+const fmt=v=>Number(v).toLocaleString("es-MX",{maximumFractionDigits:2});
+const money=v=>Number(v).toLocaleString("es-MX",{style:"currency",currency:"MXN"});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const u=()=>S.unit==="in"?"in":S.unit;
+function save(){store(KEY_CUR,S)}
+
+/* ---------- formulario ---------- */
+function bindSimple(){
+  [["jobName","name"],["profile","profile"],["unit","unit"],["kerf","kerf"],["trim","trim"],["minRem","minRem"]].forEach(([id,k])=>{
+    const el=$(id); el.value=S[k];
+    el.oninput=el.onchange=()=>{S[k]=el.type==="number"?el.value:el.value;save();};
+  });
+}
+function rowInput(list,i,key,type,ph){
+  const v=S[list][i][key]??"";
+  return `<input data-l="${list}" data-i="${i}" data-k="${key}" type="${type}" ${type==="number"?'min="0" step="any" inputmode="decimal"':""} value="${esc(v)}" placeholder="${ph||""}" aria-label="${ph||key}">`;
+}
+function renderRows(){
+  $("pieces").innerHTML=S.pieces.map((p,i)=>`<div class="row piece">
+    <div style="display:flex;align-items:center"><span class="swatch" style="background:${COLORS[i%COLORS.length]}"></span>${rowInput("pieces",i,"name","text","Nombre")}</div>
+    ${rowInput("pieces",i,"len","number","Largo")}${rowInput("pieces",i,"qty","number","Cant.")}
+    <button class="del" data-del="pieces" data-i="${i}" aria-label="Quitar pieza">×</button></div>`).join("");
+  $("stocks").innerHTML=S.stocks.map((p,i)=>`<div class="row stock">
+    ${rowInput("stocks",i,"len","number","Largo")}${rowInput("stocks",i,"qty","number","Sin límite")}${rowInput("stocks",i,"price","number","$")}
+    <button class="del" data-del="stocks" data-i="${i}" aria-label="Quitar barra">×</button></div>`).join("");
+  $("remnants").innerHTML=S.remnants.map((p,i)=>`<div class="row rem">
+    ${rowInput("remnants",i,"len","number","Largo")}${rowInput("remnants",i,"qty","number","Cant.")}
+    <button class="del" data-del="remnants" data-i="${i}" aria-label="Quitar retazo">×</button></div>`).join("");
+}
+document.addEventListener("input",e=>{
+  const t=e.target; if(!t.dataset||!t.dataset.l)return;
+  S[t.dataset.l][+t.dataset.i][t.dataset.k]=t.value; save();
+});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-del]"); if(!b)return;
+  S[b.dataset.del].splice(+b.dataset.i,1); save(); renderRows();
+});
+$("addPiece").onclick=()=>{S.pieces.push({name:"",len:"",qty:1});save();renderRows();const ins=$("pieces").querySelectorAll("input");ins[ins.length-3]?.focus();};
+$("addStock").onclick=()=>{S.stocks.push({len:"",qty:"",price:""});save();renderRows();};
+$("addRem").onclick=()=>{S.remnants.push({len:"",qty:1});save();renderRows();};
+
+function parsePaste(txt){
+  const out=[];
+  txt.split(/\r?\n/).forEach(line=>{
+    if(!line.trim())return;
+    let parts=line.split(/\t|;|,(?=\s*\d)/).map(s=>s.trim()).filter(s=>s!=="");
+    if(parts.length<2)parts=line.trim().split(/\s{2,}|\s+(?=\d+([.,]\d+)?\s*$)/).filter(Boolean);
+    const nums=parts.filter(p=>/^\d+([.,]\d+)?$/.test(p));
+    const names=parts.filter(p=>!/^\d+([.,]\d+)?$/.test(p));
+    if(nums.length===0)return;
+    out.push({name:names.join(" "),len:num(nums[0]),qty:nums.length>1?num(nums[1]):1});
+  });
+  return out.filter(p=>p.len>0);
+}
+$("doPasteAdd").onclick=()=>{const p=parsePaste($("paste").value);if(!p.length)return;S.pieces.push(...p);$("paste").value="";save();renderRows();};
+$("doPasteReplace").onclick=()=>{const p=parsePaste($("paste").value);if(!p.length)return;S.pieces=p;$("paste").value="";save();renderRows();};
+
+/* trabajos guardados */
+function renderJobs(){
+  const jobs=load(KEY_JOBS,{});
+  const names=Object.keys(jobs).sort();
+  $("savedJobs").innerHTML=`<option value="">Trabajos guardados (${names.length})</option>`+names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("");
+}
+$("saveJob").onclick=()=>{const jobs=load(KEY_JOBS,{});const n=(S.name||"Sin nombre").trim();jobs[n]=JSON.parse(JSON.stringify(S));store(KEY_JOBS,jobs);renderJobs();$("savedJobs").value=n;};
+$("savedJobs").onchange=()=>{const n=$("savedJobs").value;if(!n)return;const jobs=load(KEY_JOBS,{});if(jobs[n]){S=JSON.parse(JSON.stringify(jobs[n]));save();initForm();}};
+$("newJob").onclick=()=>{S={...defaults(),name:"Trabajo nuevo",pieces:[{name:"",len:"",qty:1}]};save();initForm();$("results").innerHTML='<div class="empty">Captura tus piezas y toca <strong>Optimizar cortes</strong> para ver el plan.</div>';};
+
+/* ---------- optimización ---------- */
+function bestFill(cap,types){
+  // mochila acotada: maximiza largo ocupado (pieza + corte) sin pasar cap
+  if(cap<=0)return null;
+  const items=[];
+  types.forEach((t,ti)=>{
+    if(t.rem<=0||t.w>cap)return;
+    let k=Math.min(t.rem,Math.floor(cap/t.w)),p=1;
+    while(k>0){const c=Math.min(p,k);items.push({ti,c,W:t.w*c});k-=c;p*=2;}
+  });
+  if(!items.length)return null;
+  const reach=new Uint8Array(cap+1),from=new Int32Array(cap+1).fill(-1);
+  reach[0]=1;let best=0;
+  for(let j=0;j<items.length&&best<cap;j++){
+    const W=items[j].W;
+    for(let c=cap;c>=W;c--){if(!reach[c]&&reach[c-W]){reach[c]=1;from[c]=j;if(c>best)best=c;}}
+  }
+  if(best===0)return null;
+  const counts=new Array(types.length).fill(0);
+  let c=best;while(c>0){const it=items[from[c]];counts[it.ti]+=it.c;c-=it.W;}
+  return{filled:best,counts};
+}
+
+function optimize(){
+  const scale=S.unit==="mm"?1:S.unit==="cm"?10:16;
+  const R=v=>Math.round(num(v)*scale);
+  const kerfR=Math.ceil(num(S.kerf)*scale-1e-9), trimR=R(S.trim);
+  const types=S.pieces.map((p,i)=>({i,name:(p.name||"").trim()||`Pieza ${i+1}`,len:num(p.len),w:R(p.len)+kerfR,rem:Math.max(0,Math.floor(num(p.qty))),need:Math.max(0,Math.floor(num(p.qty))),color:COLORS[i%COLORS.length]})).filter(t=>t.len>0&&t.need>0);
+  const sources=[];
+  S.remnants.forEach(r=>{if(num(r.len)>0&&num(r.qty)>0)sources.push({kind:"retazo",len:num(r.len),qty:Math.floor(num(r.qty)),price:0});});
+  S.stocks.forEach(s=>{if(num(s.len)>0)sources.push({kind:"barra",len:num(s.len),qty:String(s.qty).trim()===""?Infinity:Math.floor(num(s.qty)),price:num(s.price)});});
+  if(!types.length)return{error:"Agrega al menos una pieza con largo y cantidad."};
+  if(!sources.some(s=>s.kind==="barra"))return{error:"Agrega al menos un largo de barra."};
+
+  const bars=[];let guard=0;
+  while(types.some(t=>t.rem>0)&&guard++<5000){
+    let pick=null;
+    for(const pass of ["retazo","barra"]){
+      for(const s of sources){
+        if(s.kind!==pass||s.qty<=0)continue;
+        const cap=R(s.len)-trimR+kerfR;
+        const f=bestFill(cap,types);if(!f)continue;
+        const ratio=f.filled/cap;
+        if(!pick||ratio>pick.ratio+1e-9||(Math.abs(ratio-pick.ratio)<1e-9&&s.len<pick.s.len))pick={s,f,ratio};
+      }
+      if(pick)break;
+    }
+    if(!pick)break;
+    // repetir el patrón todas las veces posibles
+    let rep=pick.s.qty;
+    pick.f.counts.forEach((c,ti)=>{if(c>0)rep=Math.min(rep,Math.floor(types[ti].rem/c));});
+    rep=Math.max(1,rep===Infinity?1:rep);
+    pick.f.counts.forEach((c,ti)=>{types[ti].rem-=c*rep;});
+    pick.s.qty-=rep;
+    const pieces=[];pick.f.counts.forEach((c,ti)=>{for(let k=0;k<c;k++)pieces.push(ti);});
+    pieces.sort((a,b)=>types[b].len-types[a].len);
+    bars.push({src:pick.s,pieces,rep});
+  }
+  // agrupar patrones idénticos
+  const groups=new Map();
+  bars.forEach(b=>{
+    const key=b.src.kind+"|"+b.src.len+"|"+b.pieces.join(",");
+    if(groups.has(key))groups.get(key).rep+=b.rep;else groups.set(key,{...b});
+  });
+  const pats=[...groups.values()].map(g=>{
+    const used=g.pieces.reduce((a,ti)=>a+types[ti].len,0);
+    const usable=g.src.len-num(S.trim);
+    const left=Math.max(0,usable-used-num(S.kerf)*g.pieces.length);
+    return{...g,used,left,useful:left>=num(S.minRem)&&left>0};
+  }).sort((a,b)=>(a.src.kind===b.src.kind?0:a.src.kind==="retazo"?-1:1)||b.src.len-a.src.len||b.rep-a.rep);
+
+  let totStock=0,totUsed=0,totUseful=0,cntUseful=0,cost=0,newBars=0,remUsed=0;const byLen={};
+  pats.forEach(p=>{
+    totStock+=p.src.len*p.rep;totUsed+=p.used*p.rep;
+    if(p.useful){totUseful+=p.left*p.rep;cntUseful+=p.rep;}
+    if(p.src.kind==="barra"){newBars+=p.rep;cost+=p.src.price*p.rep;byLen[p.src.len]=(byLen[p.src.len]||0)+p.rep;}else remUsed+=p.rep;
+  });
+  const missing=types.filter(t=>t.rem>0);
+  return{types,pats,totStock,totUsed,totUseful,cntUseful,cost,newBars,remUsed,byLen,missing};
+}
+
+/* ---------- resultados ---------- */
+function barHTML(p,types){
+  const L=p.src.len,k=num(S.kerf),tr=num(S.trim);
+  const pct=v=>(v/L*100).toFixed(4)+"%";
+  let h="";
+  if(tr>0)h+=`<div class="seg trim" style="width:${pct(tr)}" title="Despunte ${fmt(tr)}"></div>`;
+  p.pieces.forEach((ti,idx)=>{
+    const t=types[ti];
+    h+=`<div class="seg" style="width:${pct(t.len)};background:${t.color}" title="${esc(t.name)} ${fmt(t.len)}">${t.len/L>0.07?fmt(t.len):""}</div>`;
+    const isLast=idx===p.pieces.length-1;
+    if(k>0&&!(isLast&&p.left<=0))h+=`<div class="seg kerf" style="width:${pct(k)}"></div>`;
+  });
+  if(p.left>0)h+=`<div class="seg left ${p.useful?"useful":""}" style="flex:1" title="Sobrante ${fmt(p.left)}">${p.left/L>0.07?fmt(p.left):""}</div>`;
+  return `<div class="barwrap"><div class="bar" role="img" aria-label="Barra de ${fmt(L)} ${u()}">${h}</div><div class="ruler"><span>0</span><span>${fmt(L/2)}</span><span>${fmt(L)}</span></div></div>`;
+}
+function render(r){
+  const out=$("results");
+  if(r.error){out.innerHTML=`<div class="alert">${esc(r.error)}</div>`;return;}
+  const eff=r.totStock?r.totUsed/r.totStock*100:0;
+  const waste=r.totStock-r.totUsed-r.totUseful;
+  const lens=Object.keys(r.byLen).sort((a,b)=>b-a).map(l=>`${r.byLen[l]} de ${fmt(l)}`).join(", ");
+  let h=`<div class="phead" style="margin-bottom:10px"><h2 style="margin:0">${esc(S.name||"Plan de corte")}</h2><span class="src">${esc(S.profile||"")}</span></div>`;
+  if(r.missing.length)h+=`<div class="alert">No caben en ninguna barra: ${r.missing.map(t=>`${t.rem} × ${esc(t.name)} (${fmt(t.len)} ${u()})`).join(", ")}. Revisa el largo de las piezas o agrega barras.</div>`;
+  h+=`<div class="stats">
+    <div class="stat"><b>${r.newBars}</b><span>barras nuevas${lens?`<br>${lens} ${u()}`:""}</span></div>
+    <div class="stat"><b>${fmt(eff.toFixed(1))}%</b><span>aprovechamiento</span></div>
+    <div class="stat"><b>${fmt(Math.round(waste))}</b><span>${u()} de desperdicio</span></div>
+    <div class="stat"><b>${r.cntUseful}</b><span>retazos útiles (${fmt(Math.round(r.totUseful))} ${u()})</span></div>
+    ${r.remUsed?`<div class="stat"><b>${r.remUsed}</b><span>retazos de inventario usados</span></div>`:""}
+    ${r.cost>0?`<div class="stat"><b>${money(r.cost)}</b><span>costo de material</span></div>`:""}
+  </div>`;
+  h+=`<h3>Patrones de corte</h3>`;
+  r.pats.forEach((p,i)=>{
+    const counts={};p.pieces.forEach(ti=>counts[ti]=(counts[ti]||0)+1);
+    h+=`<div class="pattern">
+      <div class="phead"><strong>Patrón ${String.fromCharCode(65+(i%26))}${i>=26?Math.floor(i/26):""}<span class="times">× ${p.rep}</span></strong>
+      <span class="src">${p.src.kind==="retazo"?"Retazo":"Barra"} de ${fmt(p.src.len)} ${u()}</span></div>
+      ${barHTML(p,r.types)}
+      <ul class="plist">${Object.keys(counts).map(ti=>{const t=r.types[ti];return`<li><span class="swatch" style="background:${t.color}"></span>${counts[ti]} × ${esc(t.name)}, ${fmt(t.len)} ${u()}</li>`}).join("")}</ul>
+      <div class="leftover ${p.useful?"useful":""}">Sobrante ${fmt(Math.round(p.left*100)/100)} ${u()}${p.left>0?(p.useful?", guárdalo como retazo":", desperdicio"):""}</div>
+    </div>`;
+  });
+  h+=`<h3>Revisión de piezas</h3><table class="check"><thead><tr><th>Pieza</th><th>Largo</th><th class="n">Pedidas</th><th class="n">Acomodadas</th></tr></thead><tbody>`+
+    r.types.map(t=>{const ok=t.need-t.rem;return`<tr><td><span class="swatch" style="background:${t.color}"></span>${esc(t.name)}</td><td>${fmt(t.len)}</td><td class="n">${t.need}</td><td class="n ${ok===t.need?"okc":"badc"}">${ok}</td></tr>`}).join("")+`</tbody></table>`;
+  h+=`<div class="toolbar noprint" style="margin-top:16px"><button type="button" id="print">Imprimir plan</button><button type="button" id="copy">Copiar resumen</button></div>`;
+  out.innerHTML=h;
+  $("print").onclick=()=>{if(window.Android)Android.print();else window.print();};
+  $("copy").onclick=async()=>{
+    const lines=[`${S.name} | ${S.profile}`,`Barras nuevas: ${r.newBars}${lens?` (${lens} ${u()})`:""}`,`Aprovechamiento: ${eff.toFixed(1)}%`,""];
+    r.pats.forEach((p,i)=>{const c={};p.pieces.forEach(ti=>c[ti]=(c[ti]||0)+1);
+      lines.push(`Patrón ${String.fromCharCode(65+(i%26))} x${p.rep} - ${p.src.kind} ${fmt(p.src.len)}: `+Object.keys(c).map(ti=>`${c[ti]}x ${r.types[ti].name} ${fmt(r.types[ti].len)}`).join(", ")+` | sobra ${fmt(Math.round(p.left))}`);});
+    const txt=lines.join("\n");
+    try{if(window.Android){Android.copy(txt);}else{await navigator.clipboard.writeText(txt);}$("copy").textContent="Resumen copiado";}
+    catch(e){const ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");$("copy").textContent="Resumen copiado";}catch(_){}ta.remove();}
+  };
+}
+$("run").onclick=()=>{
+  const r=optimize();lastResult=r;render(r);
+  if(window.innerWidth<960)$("results").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+};
+
+function initForm(){bindSimple();renderRows();renderJobs();}
+initForm();
+try{render(optimize());}catch(e){}
+})();
+</script>
+</body>
+</html>
