@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import java.util.concurrent.FutureTask;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -62,6 +64,28 @@ public class MainActivity extends Activity {
                 PrintDocumentAdapter adapter = web.createPrintDocumentAdapter("Plan de corte");
                 pm.print("Plan de corte", adapter, new PrintAttributes.Builder().build());
             });
+        }
+
+        @JavascriptInterface
+        public void share(String text) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(i, "Compartir trabajo"));
+            });
+        }
+
+        @JavascriptInterface
+        public String getClipboard() {
+            FutureTask<String> task = new FutureTask<>(() -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip().getItemCount() == 0) return "";
+                CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
+                return c == null ? "" : c.toString();
+            });
+            runOnUiThread(task);
+            try { return task.get(); } catch (Exception e) { return ""; }
         }
 
         @JavascriptInterface

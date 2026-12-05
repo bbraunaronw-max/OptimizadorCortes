@@ -114,6 +114,16 @@ table.check td.n{text-align:right}
     <button id="saveJob" type="button">Guardar</button>
     <button id="newJob" type="button">Nuevo</button>
   </div>
+  <div class="toolbar">
+    <button id="shareJob" type="button">Compartir trabajo</button>
+    <button id="recvJob" type="button">Recibir trabajo</button>
+  </div>
+  <div id="recvBox" hidden>
+    <label for="recvText" style="margin-top:10px">Pega aquí el mensaje que te mandaron</label>
+    <textarea id="recvText"></textarea>
+    <div class="toolbar"><button type="button" id="recvDo">Abrir trabajo</button><button type="button" id="recvCancel">Cancelar</button></div>
+  </div>
+  <p class="hint" id="shareMsg" role="status"></p>
 
   <h3>Ajustes de corte</h3>
   <div class="grid3">
@@ -385,6 +395,40 @@ $("run").onclick=()=>{
   const r=optimize();lastResult=r;render(r);
   if(window.innerWidth<960)$("results").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
 };
+
+
+/* ---------- compartir por WhatsApp ---------- */
+const CODE="OPTCORTES1:";
+function encodeJob(){const j=JSON.stringify(S);return btoa(unescape(encodeURIComponent(j)));}
+function decodeJob(txt){
+  const m=String(txt||"").replace(/\s+/g,"").match(/OPTCORTES1:([A-Za-z0-9+/=]+)/);
+  if(!m)return null;
+  try{const o=JSON.parse(decodeURIComponent(escape(atob(m[1]))));return (o&&Array.isArray(o.pieces)&&Array.isArray(o.stocks))?o:null;}catch(e){return null;}
+}
+function msg(t){$("shareMsg").textContent=t;}
+$("shareJob").onclick=async()=>{
+  const nP=S.pieces.reduce((a,p)=>a+Math.max(0,Math.floor(num(p.qty))),0);
+  const txt=`Trabajo: ${S.name||"Sin nombre"}\n${S.profile||""}\n${nP} piezas\n\nPara abrirlo: copia este mensaje completo y en el Optimizador de cortes toca "Recibir trabajo".\n\n${CODE}${encodeJob()}`;
+  if(window.Android&&Android.share){Android.share(txt);return;}
+  if(navigator.share){try{await navigator.share({text:txt});return;}catch(e){}}
+  try{await navigator.clipboard.writeText(txt);msg("Mensaje copiado. Pégalo en WhatsApp.");}catch(e){msg("No se pudo compartir desde aquí.");}
+};
+function importJob(o){
+  S=o;save();
+  const jobs=load(KEY_JOBS,{});const n=(S.name||"Sin nombre").trim();jobs[n]=JSON.parse(JSON.stringify(S));store(KEY_JOBS,jobs);
+  initForm();$("savedJobs").value=n;$("recvBox").hidden=true;$("recvText").value="";
+  render(optimize());msg(`Trabajo "${n}" recibido y guardado.`);
+}
+$("recvJob").onclick=async()=>{
+  let clip="";
+  try{clip=(window.Android&&Android.getClipboard)?Android.getClipboard():await navigator.clipboard.readText();}catch(e){}
+  const o=decodeJob(clip);
+  if(o){importJob(o);return;}
+  $("recvBox").hidden=false;$("recvText").focus();
+  msg("No encontré un trabajo copiado. Pega el mensaje completo en la caja.");
+};
+$("recvDo").onclick=()=>{const o=decodeJob($("recvText").value);if(o)importJob(o);else msg("Ese mensaje no trae un trabajo. Copia el mensaje completo, incluyendo la parte que empieza con OPTCORTES1.");};
+$("recvCancel").onclick=()=>{$("recvBox").hidden=true;msg("");};
 
 function applyTheme(t){
   if(t==="light")document.documentElement.setAttribute("data-theme","light");
