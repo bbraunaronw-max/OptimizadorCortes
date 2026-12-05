@@ -6,25 +6,23 @@
 <title>Optimizador de cortes</title>
 <style>
 :root{
-  --bg:#E9ECEE; --surface:#FFFFFF; --ink:#1B2733; --muted:#5D6B78; --line:#C7CED4;
-  --accent:#F2B705; --accent-ink:#1B2733; --warn:#B3261E; --ok:#2E7D4F;
-  --steel:#AEB8C1; --scrap:#D9DEE2; --kerf:#1B2733;
+  --bg:#141A20; --surface:#1E262E; --ink:#E6EBEF; --muted:#9AA7B2; --line:#34404B;
+  --steel:#56636F; --scrap:#2B353F; --kerf:#E6EBEF; --warn:#FF8A80; --ok:#7BC896;
+  --accent:#F2B705; --accent-ink:#1B2733;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --cond:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
   box-sizing:border-box;
+  color-scheme:dark;
   padding-top:env(safe-area-inset-top,0px);
   padding-bottom:env(safe-area-inset-bottom,0px);
 }
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --bg:#141A20; --surface:#1E262E; --ink:#E6EBEF; --muted:#9AA7B2; --line:#34404B;
-    --steel:#56636F; --scrap:#2B353F; --kerf:#E6EBEF; --warn:#FF8A80; --ok:#7BC896;
-  }
+:root[data-theme="light"]{
+  --bg:#E9ECEE; --surface:#FFFFFF; --ink:#1B2733; --muted:#5D6B78; --line:#C7CED4;
+  --steel:#AEB8C1; --scrap:#D9DEE2; --kerf:#1B2733; --warn:#B3261E; --ok:#2E7D4F;
+  color-scheme:light;
 }
-:root[data-theme="dark"]{
-  --bg:#141A20; --surface:#1E262E; --ink:#E6EBEF; --muted:#9AA7B2; --line:#34404B;
-  --steel:#56636F; --scrap:#2B353F; --kerf:#E6EBEF; --warn:#FF8A80; --ok:#7BC896;
-}
+.top-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#themeBtn{flex:none;font-size:.9rem;padding:6px 10px}
 *,*::before,*::after{box-sizing:inherit}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45}
@@ -101,7 +99,7 @@ table.check td.n{text-align:right}
 </head>
 <body>
 <header class="top">
-  <h1>Optimizador de cortes</h1>
+  <div class="top-row"><h1>Optimizador de cortes</h1><button type="button" id="themeBtn">Modo claro</button></div>
   <p class="sub">Acomoda tus piezas en barras de PTR, ángulo, tubo o solera con el menor desperdicio.</p>
 </header>
 
@@ -388,6 +386,13 @@ $("run").onclick=()=>{
   if(window.innerWidth<960)$("results").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
 };
 
+function applyTheme(t){
+  if(t==="light")document.documentElement.setAttribute("data-theme","light");
+  else document.documentElement.removeAttribute("data-theme");
+  $("themeBtn").textContent=t==="light"?"Modo oscuro":"Modo claro";
+}
+let theme=load("optcortes.tema","dark");applyTheme(theme);
+$("themeBtn").onclick=()=>{theme=theme==="light"?"dark":"light";store("optcortes.tema",theme);applyTheme(theme);};
 function initForm(){bindSimple();renderRows();renderJobs();}
 initForm();
 try{render(optimize());}catch(e){}
